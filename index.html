@@ -1,0 +1,1786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Org Chart Tool</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+  :root{
+    --bg:#f5f4f0; --card:#ffffff; --border:#dcdad2; --border-strong:#b8b5aa;
+    --text:#28271f; --text-secondary:#6b6a60; --accent:#b5551f; --accent-bg:#f3e3d5;
+    --danger:#a3372c; --ok-bg:#e4efe0; --ok-text:#3e6b32; --warn-bg:#f7e2df; --warn-text:#a3372c;
+    --over-bg:#fbe9c8; --over-text:#8a6a1f;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:var(--bg); color:var(--text);
+  }
+  header{
+    padding:12px 28px; background:var(--card); border-bottom:1px solid var(--border);
+    display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;
+  }
+  header h1{ font-size:16px; font-weight:600; margin:0; letter-spacing:-0.01em;}
+  header p{ font-size:11px; color:var(--text-secondary); margin:1px 0 0;}
+  .toolbar{
+    display:flex; gap:6px; flex-wrap:wrap; padding:8px 28px; background:var(--card);
+    border-bottom:1px solid var(--border); align-items:center;
+  }
+  button, .file-btn{
+    font-family:inherit; font-size:11.5px; padding:5px 10px; border-radius:6px;
+    border:1px solid var(--border-strong); background:#fff; color:var(--text);
+    cursor:pointer; display:inline-flex; align-items:center; gap:5px; transition:background .12s;
+  }
+  button:hover, .file-btn:hover{ background:#f0efe9; }
+  button.primary{ background:var(--text); color:#fff; border-color:var(--text); }
+  button.primary:hover{ background:#000; }
+  button.ghost{ border-color:transparent; color:var(--text-secondary); }
+  input[type=file]{ display:none; }
+  .divider{ width:1px; height:18px; background:var(--border); margin:0 3px; }
+  main{ padding:14px 28px 60px; }
+  .panel{
+    background:var(--card); border:1px solid var(--border); border-radius:10px;
+    padding:16px 18px; margin-bottom:18px;
+  }
+  .panel h2{ font-size:14px; font-weight:600; margin:0 0 10px; }
+  .form-row{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .form-row input, .form-row select{
+    font-family:inherit; font-size:13px; padding:8px 10px; border:1px solid var(--border-strong);
+    border-radius:6px; background:#fff; flex:1; min-width:100px;
+  }
+  .form-row input.num{ max-width:90px; min-width:70px; flex:none; }
+  .form-row label.mini{ font-size:12px; color:var(--text-secondary); display:flex; align-items:center; gap:4px; }
+  .hint{ font-size:12px; color:var(--text-secondary); line-height:1.6; margin-top:8px; }
+  .hint code{ background:var(--accent-bg); color:var(--accent); padding:1px 5px; border-radius:4px; font-size:11.5px; }
+  .legend{ display:flex; gap:16px; align-items:center; font-size:12px; color:var(--text-secondary); margin-top:10px; flex-wrap:wrap; }
+  .legend .sw{ display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+  #chart-wrap{
+    overflow:auto; background:var(--card); border:1px solid var(--border); border-radius:10px;
+    padding:40px 20px 28px; min-height:200px; position:relative; cursor:grab;
+  }
+  #chart-wrap.grabbing{ cursor:grabbing; }
+  #tree{ display:flex; justify-content:center; min-width:max-content; transform-origin:top center; }
+  .position-group{ position:relative; display:inline-block; margin-top:11px; }
+  .pos-box{
+    background:#fff; border:1px solid var(--border-strong); border-radius:8px;
+    padding:7px 11px 13px; min-width:120px; text-align:center; position:relative;
+    box-shadow:0 1px 2px rgba(0,0,0,0.04);
+  }
+  .pos-box .pos-title{ font-size:12px; font-weight:600; margin-bottom:4px; }
+  .pos-box .pos-title-level{ font-size:11.5px; font-weight:700; line-height:1.25; color:var(--text); }
+  .pos-box .pos-title-dept{ font-size:10.5px; font-weight:500; line-height:1.25; color:var(--text-secondary); margin-bottom:4px; }
+  .roster{ display:flex; flex-direction:column; gap:3px; }
+  .roster-row{
+    font-size:11px; padding:2px 6px; border-radius:4px; background:var(--bg);
+    display:flex; align-items:center; justify-content:center; gap:4px; line-height:1.35;
+  }
+  .roster-row.multi{ justify-content:flex-start; text-align:left; }
+  .roster-row.vacant{ border:1px dashed var(--border-strong); background:transparent; color:var(--text-secondary); font-style:italic; }
+  .roster-row .roster-num{ font-size:9.5px; font-weight:600; color:var(--text-secondary); min-width:14px; text-align:right; flex:0 0 auto; }
+  .roster-row.multi .roster-label{ flex:1; text-align:left; }
+  .roster-row .roster-jf{ font-size:9px; font-weight:600; color:var(--accent); flex:0 0 auto; }
+  .roster-row .loan-suffix{
+    font-size:9.5px; font-weight:600; color:#B0468A; cursor:help;
+  }
+  .roster-row.loan-out{
+    justify-content:flex-start; text-align:left;
+    color:var(--text-secondary); opacity:.6; font-style:italic;
+  }
+  .roster-row.roster-summary{ gap:6px; background:transparent; border:1px dashed var(--border-strong); }
+  .roster-row.roster-summary .roster-label{ color:var(--text-secondary); font-size:11px; }
+  .roster-collapse-control{ display:flex; justify-content:center; margin-top:1px; }
+  .roster-toggle-btn{
+    width:15px; height:15px; border-radius:50%; border:1px solid var(--border-strong); background:#fff;
+    color:var(--text-secondary); font-size:10px; line-height:1; cursor:pointer; padding:0;
+    display:flex; align-items:center; justify-content:center; font-weight:700; flex:0 0 auto;
+  }
+  .roster-toggle-btn:hover{ background:var(--bg); color:var(--text); }
+  .badge-inside{
+    position:absolute; top:-11px; left:-8px; font-size:9px; font-weight:600;
+    padding:1px 6px; border-radius:8px; letter-spacing:.01em; white-space:nowrap;
+    box-shadow:0 1px 3px rgba(0,0,0,0.15);
+  }
+  .badge-inside.ok{ background:var(--ok-bg); color:var(--ok-text); }
+  .badge-inside.warn{ background:var(--warn-bg); color:var(--warn-text); }
+  .badge-inside.over{ background:var(--over-bg); color:var(--over-text); }
+  .badge-outside{
+    position:absolute; top:-11px; right:-8px; font-size:9px; font-weight:600;
+    padding:1px 6px; border-radius:8px; background:var(--text); color:#fff;
+    white-space:nowrap; box-shadow:0 1px 3px rgba(0,0,0,0.15);
+
+  }
+  .col{ display:flex; flex-direction:column; align-items:center; }
+  .col.dept-stack{ gap:14px; align-items:flex-start; position:relative; padding-left:16px; }
+  .stack-spine{ position:absolute; left:8px; top:0; width:1px; background:var(--line-strong, #7C8798); }
+  .stack-item{ position:relative; }
+  .stack-item .stack-tick{ position:absolute; left:-8px; width:9px; height:1px; background:var(--line-strong, #7C8798); }
+  .stem{ width:1px; background:var(--border-strong); }
+  .row{ display:flex; gap:18px; position:relative; }
+  .connector-bar{ position:absolute; top:0; height:1px; background:var(--border-strong); }
+  .toggle-btn{
+    position:absolute; bottom:-9px; left:50%; transform:translateX(-50%);
+    width:17px; height:17px; border-radius:50%; background:#fff; border:1px solid var(--border-strong);
+    color:var(--text-secondary); font-size:11px; line-height:1; cursor:pointer; padding:0;
+    display:flex; align-items:center; justify-content:center; z-index:3; font-weight:600;
+  }
+  .toggle-btn:hover{ background:var(--bg); color:var(--text); }
+  .collapsed-count{
+    font-size:9.5px; color:var(--text-secondary); margin-top:14px; background:var(--accent-bg);
+    color:var(--accent); padding:2px 7px; border-radius:7px; font-weight:600;
+  }
+  .empty{ text-align:center; padding:50px 20px; color:var(--text-secondary); font-size:13px; }
+  #file-name{ font-size:11px; color:var(--text-secondary); }
+
+  /* ---------------- Filter sidebar ---------------- */
+  .app-layout{ display:flex; align-items:flex-start; }
+  #sidebar{
+    flex:0 0 264px; width:264px; background:var(--card); border-right:1px solid var(--border);
+    padding:20px 18px 40px; position:sticky; top:0; align-self:flex-start;
+    max-height:100vh; overflow-y:auto;
+  }
+  #sidebar h2{ font-size:14px; font-weight:600; margin:0 0 4px; display:flex; align-items:center; gap:6px; }
+  #sidebar .sidebar-sub{ font-size:11.5px; color:var(--text-secondary); margin:0 0 16px; }
+  .filter-section{ margin-bottom:18px; padding-bottom:18px; border-bottom:1px solid var(--border); }
+  .filter-section:last-of-type{ border-bottom:none; }
+  .filter-section label.section-label{
+    display:block; font-size:11.5px; font-weight:600; color:var(--text-secondary);
+    text-transform:uppercase; letter-spacing:.03em; margin-bottom:8px;
+  }
+  .filter-section input[type=text], .filter-section select{
+    width:100%; font-family:inherit; font-size:13px; padding:8px 10px;
+    border:1px solid var(--border-strong); border-radius:6px; background:#fff;
+  }
+  .toggle-row{ display:flex; align-items:center; gap:7px; font-size:13px; cursor:pointer; padding:4px 6px; border-radius:5px; }
+  .toggle-row:hover{ background:var(--bg); }
+  .toggle-row input{ margin:0; accent-color:var(--text); }
+  #sidebar .clear-filters-btn{ width:100%; justify-content:center; margin-top:4px; }
+  .match-summary{
+    font-size:12px; color:var(--accent); background:var(--accent-bg); padding:8px 10px;
+    border-radius:7px; margin-bottom:16px; line-height:1.5;
+  }
+  main{ flex:1; min-width:0; padding:24px 28px 60px; }
+  @media (max-width:860px){
+    .app-layout{ flex-direction:column; }
+    #sidebar{ position:static; width:100%; flex:none; max-height:none; border-right:none; border-bottom:1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Org Chart Tool</h1>
+    <p>Import a roster from Excel to auto-generate an org chart, with approved vs. actual headcount tracking</p>
+  </div>
+</header>
+
+<div class="toolbar">
+  <label class="file-btn" for="excelInput">Import Excel</label>
+  <input type="file" id="excelInput" accept=".xlsx,.xls,.csv" onchange="handleFile(event)">
+  <button class="ghost" onclick="downloadTemplateFullSheet()">Download Template (+ Hire & Departures)</button>
+  <div class="divider"></div>
+  <button onclick="downloadPNG()">Export as Image</button>
+  <div class="divider"></div>
+  <button class="ghost" onclick="clearAll()">Clear All</button>
+  <span id="file-name"></span>
+  <span id="loanSummary" style="font-size:11px; color:var(--accent); margin-left:8px;"></span>
+</div>
+
+<div class="app-layout">
+  <aside id="sidebar">
+    <h2>🔍 Filters</h2>
+    <p class="sidebar-sub">Narrow down the chart using the filters below</p>
+
+    <div id="matchSummary"></div>
+
+    <div class="filter-section">
+      <label class="section-label" for="searchInput">Search (Name / Title / Employee ID)</label>
+      <input type="text" id="searchInput" placeholder="Enter a keyword…" oninput="render()">
+    </div>
+
+    <div class="filter-section">
+      <label class="section-label">Org Structure (cascading)</label>
+      <select id="groupFilter" onchange="render()" style="margin-bottom:6px;">
+        <option value="">All Groups</option>
+      </select>
+      <select id="divisionFilter" onchange="render()" style="margin-bottom:6px;">
+        <option value="">All Divisions</option>
+      </select>
+      <select id="departmentFilter" onchange="render()" style="margin-bottom:6px;">
+        <option value="">All Departments</option>
+      </select>
+      <select id="sectionFilter" onchange="render()">
+        <option value="">All Sections</option>
+      </select>
+    </div>
+
+    <div class="filter-section">
+      <label class="section-label">Headcount Status</label>
+      <label class="toggle-row"><input type="checkbox" id="filterUnderstaffed" onchange="render()"> Show understaffed positions only</label>
+      <label class="toggle-row"><input type="checkbox" id="filterVacant" onchange="render()"> Show vacant positions only</label>
+    </div>
+
+    <button class="ghost clear-filters-btn" onclick="clearFilters()">✕ Clear All Filters</button>
+  </aside>
+
+  <main>
+    <div id="chart-toolbar" style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
+      <button class="ghost" id="zoomOutBtn" title="Zoom out">−</button>
+      <span id="zoomLevel" style="font-size:11px; color:var(--text-secondary); min-width:36px; text-align:center; display:inline-block;">100%</span>
+      <button class="ghost" id="zoomInBtn" title="Zoom in">+</button>
+      <div class="divider"></div>
+      <button class="ghost" id="zoomResetBtn" title="Reset zoom to 100%">Reset Zoom</button>
+      <span style="font-size:10.5px; color:var(--text-secondary); margin-left:4px;">Ctrl/Cmd + scroll to zoom · drag to pan</span>
+    </div>
+    <div id="chart-wrap">
+      <div id="tree"></div>
+    </div>
+  </main>
+</div>
+
+<script>
+let people = [
+  {id:'1', empId:'E0001', name:'James Wong', title:'CEO', mgrName:null, req:1, act:1, jf:'JF8', level:'VP', group:'ABC Group', division:'', department:'', section:''},
+  {id:'2', empId:'E0002', name:'David Chen', title:'VP of Technology', mgrName:'James Wong', req:1, act:1, jf:'JF6', level:'VP', group:'ABC Group', division:'Technology Division', department:'', section:''},
+  {id:'3', empId:'', name:'', title:'VP of Marketing', mgrName:'James Wong', req:1, act:0, jf:'JF6', level:'VP', group:'ABC Group', division:'Marketing Division', department:'', section:''},
+  {id:'4', empId:'E0004', name:'Sarah Kim', title:'Engineering Manager', mgrName:'David Chen', req:2, act:1, jf:'JF4', level:'DM', group:'ABC Group', division:'Technology Division', department:'R&D', section:'Frontend Team'},
+  {id:'5', empId:'E0006', name:'Kevin Zhu', title:'QA Lead', mgrName:'David Chen', req:1, act:1, jf:'JF4', level:'DM', group:'ABC Group', division:'Technology Division', department:'QA', section:''},
+  {id:'6', empId:'E0005', name:'Michael Lee[loan in:Marketing Manager]', title:'QA Lead', mgrName:'David Chen', req:0, act:1, jf:'JF4', level:'DM', group:'ABC Group', division:'Technology Division', department:'QA', section:''},
+  {id:'7', empId:'E0005', name:'', title:'Marketing Manager', mgrName:'VP of Marketing', req:1, act:0, jf:'JF4', level:'DM', group:'ABC Group', division:'Marketing Division', department:'Brand', section:'', borrowOutNotes:['Michael Lee']},
+];
+// This starter example doubles as a quick tour of what the tool can show:
+// - James Wong (CEO, Level VP) has two direct reports who are BOTH Level
+//   VP (David Chen and the vacant VP of Marketing seat) — they stack in
+//   one column instead of spreading out, senior tier at the top.
+// - Sarah Kim's box is understaffed (2 required, 1 actual) — red badge.
+// - QA Lead shows BOTH a permanent hire (Kevin Zhu) AND Michael Lee on
+//   loan from Marketing Manager — combined that's overstaffed (1
+//   required, 2 actual) — amber badge — and Michael's name is tagged
+//   "(Loan In)".
+// - Marketing Manager shows 0/1 (Michael is away) plus a grayed-out
+//   "(Loan Out)" note for him, sitting below the vacant slot.
+function uid(){ return Math.random().toString(36).slice(2,9); }
+
+/* A position's "identity" for reporting-line purposes is its name — unless
+   the position is vacant (no one has onboarded yet), in which case its
+   title stands in. This lets subordinates keep reporting to a vacant
+   manager position in the chart: just put the vacant position's TITLE
+   (instead of a person's name) in the "Manager Name" column. */
+function identityOf(p){ return p.name || p.title; }
+
+/* ---------------- Reporting-line resolution ----------------
+   Two ways to point a row at its manager:
+   1. "Position Code" / "Manager Position Code" —
+      an explicit, HR-assigned code. GUARANTEED unique match, recommended
+      for large orgs where the same title (e.g. "Department Manager") exists in many
+      departments. Always wins when present.
+   2. "Manager Name" — matched against another row's identity
+      (name, or title if that row is vacant). If more than one row shares
+      that identity (e.g. two different vacant "Department Manager" rows), we disambiguate
+      by preferring whichever candidate is in the same Department, then
+      Division, then Group as the child row — falling back to the first
+      match only as a last resort.
+   Recomputed once per render() so every lookup below is a fast Map read
+   instead of a repeated array scan. */
+let _parentOf = new Map();   // child.id -> parent row | null
+let _childrenIdx = new Map(); // parent.id (or '__root__') -> [child rows]
+
+function computeHierarchy(){
+  _parentOf = new Map();
+  _childrenIdx = new Map();
+
+  /* Position Code is NOT guaranteed globally unique — the same code can legitimately
+     repeat across different departments (e.g. a numbered-department pattern
+     like "Production Dept 1" / "Production Dept 2" each having their own "MGR-PROD" position).
+     So byCode maps a code to ALL rows carrying it, and resolution picks the
+     one in the same Department (then Division, then Group) as the row doing
+     the lookup — exactly mirroring the mgrName disambiguation below. */
+  const byCode = new Map();
+  people.forEach(p => {
+    if(!p.posCode) return;
+    if(!byCode.has(p.posCode)) byCode.set(p.posCode, []);
+    byCode.get(p.posCode).push(p);
+  });
+  function resolveByCode(code, ctx){
+    const candidates = (byCode.get(code) || []).filter(p => p.id !== ctx.id);
+    if(candidates.length <= 1) return candidates[0] || null;
+    return candidates.find(p => ctx.department && p.department === ctx.department) ||
+           candidates.find(p => ctx.division && p.division === ctx.division) ||
+           candidates.find(p => ctx.group && p.group === ctx.group) ||
+           candidates[0];
+  }
+
+  const byIdentity = new Map();
+  people.forEach(p => {
+    const key = identityOf(p);
+    if(!key) return;
+    if(!byIdentity.has(key)) byIdentity.set(key, []);
+    byIdentity.get(key).push(p);
+  });
+
+  people.forEach(c => {
+    let parent = null;
+    if(c.mgrCode){
+      parent = resolveByCode(c.mgrCode, c);
+    } else if(c.mgrName){
+      const candidates = (byIdentity.get(c.mgrName) || []).filter(p => p.id !== c.id);
+      if(candidates.length <= 1){
+        parent = candidates[0] || null;
+      } else {
+        parent = candidates.find(p => c.department && p.department === c.department) ||
+                 candidates.find(p => c.division && p.division === c.division) ||
+                 candidates.find(p => c.group && p.group === c.group) ||
+                 candidates[0];
+      }
+    }
+    _parentOf.set(c.id, parent || null);
+    const key = parent ? parent.id : '__root__';
+    if(!_childrenIdx.has(key)) _childrenIdx.set(key, []);
+    _childrenIdx.get(key).push(c);
+  });
+}
+function childrenOf(p){ return _childrenIdx.get(p ? p.id : '__root__') || []; }
+
+let collapsed = new Set();
+/* Boxes with more than ROSTER_COLLAPSE_THRESHOLD people default to showing
+   just a summary ("N people [+]") instead of every name, to keep large
+   headcount boxes from dominating the chart. Click "+" to reveal the full
+   list for that specific box; state persists (keyed the same way as
+   `collapsed`) until toggled back or new data is imported. */
+const ROSTER_COLLAPSE_THRESHOLD = 5;
+let rosterExpanded = new Set();
+function toggleRoster(id){
+  if(rosterExpanded.has(id)) rosterExpanded.delete(id); else rosterExpanded.add(id);
+  render();
+}
+
+/* Groups sibling rows (same manager, by construction) that share the same
+   title into one array each — these render as a single merged box listing
+   every person's name under one title, instead of one box per row. */
+/* "Same position" = same title AND same Department/Section — not just the
+   same title reporting to the same manager. Two vacant "Department Manager" positions
+   under the same VP but in different departments must stay as two separate
+   boxes, not merge into one. */
+/* Signature of a row's direct reports (sorted ids, joined) — used so two
+   rows with the same title/department/section only merge into one box
+   when they ALSO lead the exact same team underneath (most commonly: both
+   have no subordinates at all, e.g. interchangeable individual-contributor
+   headcount). If their subordinates differ, they're functionally different
+   positions and must stay as separate boxes, even though the title,
+   manager and department all match. */
+function childSignature(row){
+  return (childrenOf(row) || []).map(c => c.id).sort().join(',');
+}
+
+function groupByTitle(rows){
+  const map = new Map();
+  const order = [];
+  rows.forEach(r => {
+    const k = r.title + '||' + (r.department||'') + '||' + (r.section||'') + '||' + childSignature(r);
+    if(!map.has(k)){ map.set(k, []); order.push(k); }
+    map.get(k).push(r);
+  });
+  const groups = order.map(k => map.get(k));
+
+  /* Two boxes can share the exact same name (title) and still stay
+     separate — e.g. two "Regional Manager" boxes leading different teams,
+     or "HR Business Partner Department (2)" vs "(3)" — but same-named
+     boxes should still sit NEXT TO EACH OTHER in the layout rather than
+     being scattered wherever they happened to appear in the source data.
+     This clusters them by title while preserving the original relative
+     order between different titles (first-appearance order). */
+  const titleOrder = [];
+  const byTitle = new Map();
+  groups.forEach(g => {
+    const t = g[0].title;
+    if(!byTitle.has(t)){ byTitle.set(t, []); titleOrder.push(t); }
+    byTitle.get(t).push(g);
+  });
+  return titleOrder.flatMap(t => byTitle.get(t));
+}
+function groupKeyOf(rows){
+  return rows.map(p => p.id).sort().join('|');
+}
+
+/* Sibling boxes that belong to the same Department are stacked in ONE
+   vertical column instead of spread out side by side — ordered from the
+   least specific org level at the top down to the most specific at the
+   bottom (Group only -> Group+Division -> ... -> Group+Division+Department
+   +Section), matching the natural Group -> Division -> Department ->
+   Section hierarchy. Boxes with no Department set are never stacked; each
+   stays its own standalone column. */
+/* Level encodes seniority as its first two characters: VP is highest, then
+   DM, SM, O6, O5, O4, O3, O2 lowest. Lower rank number = more senior. Rows
+   with no recognizable level code are unranked (sort after ranked ones). */
+const LEVEL_RANK = { VP:1, DM:2, SM:3, O6:4, O5:5, O4:6, O3:7, O2:8 };
+function levelRank(rows){
+  const raw = (rows[0].level || '').trim().toUpperCase().slice(0, 2);
+  return LEVEL_RANK[raw] || null;
+}
+/* O6, O5, O4, O3, O2 (rank 4-8) are the individual-contributor tiers —
+   their roster defaults to collapsed regardless of headcount, same as the
+   5+-person rule, just triggered by Level instead of by count. */
+function isOLevel(rows){
+  const rank = levelRank(rows);
+  return rank !== null && rank >= 4;
+}
+function specificityScore(rows){
+  const r = rows[0];
+  return [r.group, r.division, r.department, r.section].filter(Boolean).length;
+}
+/* Siblings (they always share one manager, by construction) are grouped
+   into "slots" for layout. A slot is an array of TIERS; a tier is an array
+   of 1+ childGroups rendered side by side (same-level peers stay level with
+   each other, not stacked). Multiple tiers within one slot stack vertically,
+   senior tier at top:
+   - If ANY sibling carries a recognizable Level, ALL of them become ONE
+     slot: one tier per distinct rank (VP tier, DM tier, ...), tiers ordered
+     senior-to-junior; unranked siblings each get their own solo tier,
+     appended after the ranked ones, ordered by Department specificity.
+   - Otherwise, fall back to the original behavior: only group boxes that
+     share the same (non-blank) Department into one slot (each as its own
+     solo tier, ordered by Department specificity); everything else is its
+     own standalone slot. */
+function groupIntoDeptSlots(childGroups){
+  if(childGroups.some(g => levelRank(g) !== null)){
+    const ranked = childGroups.filter(g => levelRank(g) !== null);
+    // Unranked siblings (no Level given) keep their original source-data
+    // order rather than being re-sorted by G/D/D/S specificity — see the
+    // note on the Department-based branch below for why that guess is
+    // unreliable in practice.
+    const unranked = childGroups.filter(g => levelRank(g) === null);
+
+    const byRank = new Map();
+    ranked.forEach(g => {
+      const r = levelRank(g);
+      if(!byRank.has(r)) byRank.set(r, []);
+      byRank.get(r).push(g);
+    });
+    const rankedTiers = [...byRank.keys()].sort((a,b) => a - b).map(r => byRank.get(r));
+    const unrankedTiers = unranked.map(g => [g]);
+
+    return [rankedTiers.concat(unrankedTiers)];
+  }
+
+  const deptGroups = [];
+  const byDept = new Map();
+  childGroups.forEach(g => {
+    const dept = g[0].department || '';
+    if(!dept){ deptGroups.push([g]); return; }
+    if(!byDept.has(dept)){
+      const arr = [];
+      byDept.set(dept, arr);
+      deptGroups.push(arr);
+    }
+    byDept.get(dept).push(g);
+  });
+  // Order within a department-stack: preserve the ORIGINAL row order from
+  // the source data, rather than guessing seniority from how many of
+  // Group/Division/Department/Section happen to be filled in — that guess
+  // (fewer fields = more senior) breaks in real data whenever a
+  // department head's own row also has, say, a Section value filled in,
+  // silently pushing subordinates above them instead. Preserving source
+  // order instead is predictable and fully within the user's control:
+  // list the department head's row first in Excel to have them appear at
+  // the top of the stack.
+  return deptGroups.map(group => group.map(g => [g])); // one solo tier per box, in original order
+}
+/* Renders one tier (1+ same-rank boxes) side by side. */
+function renderTier(tier){
+  if(tier.length === 1) return buildNode(tier[0]);
+  return `<div class="row" style="gap:14px; justify-content:center;">${tier.map(g => buildNode(g)).join('')}</div>`;
+}
+/* Renders one slot (1+ tiers). A single tier with a single box is a plain
+   column. A single tier with multiple (same-level) boxes renders those
+   boxes as ordinary side-by-side siblings — no stacking needed since
+   there's nothing to stack against. Multiple tiers stack vertically, each
+   connected to a shared left-side spine (see positionStackConnectors). */
+function renderSlot(slot){
+  if(slot.length === 1){
+    const tier = slot[0];
+    if(tier.length === 1){
+      return `
+        <div class="col">
+          <div class="stem" style="height:12px;"></div>
+          ${buildNode(tier[0])}
+        </div>`;
+    }
+    return tier.map(g => `
+        <div class="col">
+          <div class="stem" style="height:12px;"></div>
+          ${buildNode(g)}
+        </div>`).join('');
+  }
+  // A vertical stack of tiers: a straight line from the shared manager down
+  // to the 2nd/3rd/... tier would be blocked by whichever tier sits above
+  // it. Instead, each tier gets a short horizontal "side" connector off one
+  // shared vertical spine running down the left edge of the stack
+  // (positioned precisely by positionStackConnectors() after render, since
+  // tier heights vary).
+  return `
+        <div class="col dept-stack">
+          <div class="stem" style="height:12px;"></div>
+          <div class="stack-spine"></div>
+          ${slot.map(tier => `<div class="stack-item"><div class="stack-tick"></div>${renderTier(tier)}</div>`).join('')}
+        </div>`;
+}
+
+/* Default view: expand levels 1-3, collapse everything at level 3 so
+   level 4+ starts hidden (user can still expand any node manually). */
+function applyDefaultCollapse(){
+  collapsed = new Set();
+  rosterExpanded = new Set();
+  computeHierarchy();
+  const roots = childrenOf(null);
+  const rootGroups = groupByTitle(roots);
+  function walk(rows, depth){
+    let allChildren = [];
+    rows.forEach(p => { allChildren.push(...childrenOf(p)); });
+    if(!allChildren.length) return;
+    if(depth >= 3){ collapsed.add(groupKeyOf(rows)); return; }
+    groupByTitle(allChildren).forEach(g => walk(g, depth + 1));
+  }
+  rootGroups.forEach(g => walk(g, 1));
+}
+function toggleCollapse(id){
+  if(collapsed.has(id)) collapsed.delete(id); else collapsed.add(id);
+  render();
+}
+function countDescendants(p){
+  const children = childrenOf(p);
+  let count = children.length;
+  for(const c of children) count += countDescendants(c);
+  return count;
+}
+function countDescendantsGroup(rows){
+  return rows.reduce((sum, p) => sum + countDescendants(p), 0);
+}
+
+/* ---------------- Sidebar filters ---------------- */
+
+/* Populates the Group/Division/Department/Section selects from
+   whatever values are currently present in `people`, keeping the user's
+   current selection if it's still a valid option. */
+function fillSelect(id, values, placeholder){
+  const sel = document.getElementById(id);
+  if(!sel) return;
+  const prevVal = sel.value;
+  sel.innerHTML = `<option value="">${placeholder}</option>` +
+    values.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join('');
+  if(values.includes(prevVal)) sel.value = prevVal; else sel.value = '';
+}
+/* Group → Division → Department → Section is a strict hierarchy: picking a
+   Group narrows Division's options to only those that actually occur within
+   it, picking a Division narrows Department the same way, and so on. If a
+   lower-level selection is no longer valid after a higher-level change,
+   fillSelect() resets it to "All" automatically (see prevVal check above). */
+function refreshOrgFilters(){
+  let groupVal = document.getElementById('groupFilter')?.value || '';
+  fillSelect('groupFilter', [...new Set(people.map(p=>p.group).filter(Boolean))].sort(), 'All Groups');
+  groupVal = document.getElementById('groupFilter').value;
+
+  const divisionPool = people.filter(p => !groupVal || p.group === groupVal);
+  fillSelect('divisionFilter', [...new Set(divisionPool.map(p=>p.division).filter(Boolean))].sort(), 'All Divisions');
+  const divisionVal = document.getElementById('divisionFilter').value;
+
+  const departmentPool = divisionPool.filter(p => !divisionVal || p.division === divisionVal);
+  fillSelect('departmentFilter', [...new Set(departmentPool.map(p=>p.department).filter(Boolean))].sort(), 'All Departments');
+  const departmentVal = document.getElementById('departmentFilter').value;
+
+  const sectionPool = departmentPool.filter(p => !departmentVal || p.department === departmentVal);
+  fillSelect('sectionFilter', [...new Set(sectionPool.map(p=>p.section).filter(Boolean))].sort(), 'All Sections');
+}
+
+function clearFilters(){
+  document.getElementById('searchInput').value = '';
+  document.getElementById('filterUnderstaffed').checked = false;
+  document.getElementById('filterVacant').checked = false;
+  document.getElementById('groupFilter').value = '';
+  document.getElementById('divisionFilter').value = '';
+  document.getElementById('departmentFilter').value = '';
+  document.getElementById('sectionFilter').value = '';
+  render();
+}
+
+/* Returns null when no filter is active (render everything), otherwise
+   {keepSet, matchCount} — keepSet = matches plus their full ancestor chain,
+   so the tree stays connected up to whichever root is currently shown. */
+function computeKeepSet(){
+  const searchQ = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
+  const understaffedOnly = document.getElementById('filterUnderstaffed')?.checked;
+  const vacantOnly = document.getElementById('filterVacant')?.checked;
+  const groupVal = document.getElementById('groupFilter')?.value || '';
+  const divisionVal = document.getElementById('divisionFilter')?.value || '';
+  const departmentVal = document.getElementById('departmentFilter')?.value || '';
+  const sectionVal = document.getElementById('sectionFilter')?.value || '';
+
+  if(!searchQ && !understaffedOnly && !vacantOnly &&
+     !groupVal && !divisionVal && !departmentVal && !sectionVal) return null;
+
+  const matches = people.filter(p => {
+    if(understaffedOnly && !((Number(p.act)||0) < (Number(p.req)||0))) return false;
+    if(vacantOnly && !((Number(p.act)||0) === 0)) return false;
+    if(groupVal && p.group !== groupVal) return false;
+    if(divisionVal && p.division !== divisionVal) return false;
+    if(departmentVal && p.department !== departmentVal) return false;
+    if(sectionVal && p.section !== sectionVal) return false;
+    if(searchQ && !((p.name||'').toLowerCase().includes(searchQ) || (p.title||'').toLowerCase().includes(searchQ) || (p.empId||'').toLowerCase().includes(searchQ))) return false;
+    return true;
+  });
+
+  // Used below to make sure peer/subordinate expansion never adds someone
+  // who falls OUTSIDE whichever Group/Division/Department/Section filters
+  // are currently active — e.g. if searching within a Group filter, a
+  // same-manager "peer" from a DIFFERENT Group must stay excluded even
+  // though they'd otherwise look like a normal peer of the match.
+  function satisfiesScopeFilters(p){
+    if(groupVal && p.group !== groupVal) return false;
+    if(divisionVal && p.division !== divisionVal) return false;
+    if(departmentVal && p.department !== departmentVal) return false;
+    if(sectionVal && p.section !== sectionVal) return false;
+    return true;
+  }
+
+  const keepSet = new Set();
+  // Peer/subordinate expansion (below) is only meaningful for a NARROW
+  // match — a specific person from text search — where showing surrounding
+  // context helps. A PURE scope filter (Group/Division/Department/Section,
+  // or the Understaffed/Vacant checkboxes, with NO search text) already
+  // matches "everyone in this scope" by construction, so expanding further
+  // isn't useful — that's
+  // exactly how filtering to one Group could leak in another Group's
+  // top-level people, since a Group Head commonly has no Department of
+  // their own, so the "no department to narrow by" fallback below would
+  // pull in ALL of their siblings, including OTHER Groups' heads entirely
+  // outside the filtered Group. But the moment search text is ALSO typed
+  // in, the match set narrows down to specific individuals again (even
+  // within a Group filter) — expansion should stay on in that case, since
+  // it's back to "show me this person's context", just additionally
+  // scoped to one Group.
+  const disableExpansion = !searchQ && !!(groupVal || divisionVal || departmentVal || sectionVal || understaffedOnly || vacantOnly);
+  matches.forEach(p => {
+    // The full ancestor chain up to the root always has to stay in scope —
+    // the chart renders top-down from the root, so without it a match
+    // would have no connected path to even appear on screen.
+    let cur = p;
+    while(cur){ keepSet.add(cur.id); cur = _parentOf.get(cur.id) || null; }
+    if(disableExpansion) return;
+    // On top of that bare path, also surface: the match's peers (other
+    // direct reports of the SAME direct manager — "自己和同级同事"), and
+    // the match's own direct subordinates, if it has any ("如果有下属就显示,
+    // 没有就不显示"). This keeps a search result readable as "here's this
+    // person, who they report to, who else is at their level, and who
+    // reports to them" — rather than just a bare, isolated ancestor spine.
+    // "Peers" is scoped to siblings in the SAME Department, not just any
+    // sibling under the same manager — otherwise two organizationally
+    // unrelated departments that just happen to share a manager (e.g. HR
+    // and Marketing both reporting to the same VP) get tangled together in
+    // one search result, which reads as confusing clutter rather than
+    // useful context. A match with no Department set falls back to
+    // showing all its siblings, since there's nothing to narrow by.
+    // Either way, a sibling/subordinate only gets added if it ALSO
+    // satisfies whichever Group/Division/Department/Section filters are
+    // currently active — a peer or subordinate in a DIFFERENT Group (etc.)
+    // than what's selected should stay excluded even though it would
+    // otherwise qualify as "the match's peer" or "the match's report".
+    childrenOf(_parentOf.get(p.id) || null).forEach(sibling => {
+      if(!satisfiesScopeFilters(sibling)) return;
+      if(sibling.id === p.id || !p.department || sibling.department === p.department) keepSet.add(sibling.id);
+    });
+    childrenOf(p).forEach(child => { if(satisfiesScopeFilters(child)) keepSet.add(child.id); });
+  });
+  return { keepSet, matchCount: matches.length };
+}
+
+function removePerson(id){
+  const target = people.find(p => p.id === id);
+  people = people.filter(p => p.id !== id);
+  if(target){
+    const targetIdentity = identityOf(target);
+    people.forEach(p => {
+      if(target.posCode && p.mgrCode === target.posCode) p.mgrCode = null;
+      if(p.mgrName === targetIdentity) p.mgrName = null;
+    });
+  }
+  render();
+}
+
+function clearAll(){
+  if(!confirm('Clear all data?')) return;
+  people = [];
+  render();
+}
+
+let _activeKeepSet = null; // Set of person IDs to show while a sidebar filter is active, else null
+
+function rollup(p){
+  const children = childrenOf(p);
+  let req = Number(p.req) || 0, act = Number(p.act) || 0;
+  for(const c of children){
+    const r = rollup(c);
+    req += r.req; act += r.act;
+  }
+  return {req, act};
+}
+function rollupGroup(rows){
+  return rows.reduce((acc, p) => {
+    const r = rollup(p);
+    return { req: acc.req + r.req, act: acc.act + r.act };
+  }, { req:0, act:0 });
+}
+
+/* One row's Name field can hold MORE THAN ONE name when Actual Headcount (act) > 1 —
+   separate them with , or ; or /. Example: act=3, name="Alice, Bob, Carol"
+   renders three distinct entries. If fewer names are given than act, the
+   remaining filled headcount is labeled "(Name not provided)" instead of repeating
+   the one name that WAS given, since repeating a name would misleadingly
+   imply multiple identical entries for the same person. */
+function splitNames(nameStr){
+  if(!nameStr) return [];
+  return nameStr.split(/[,、;;\/]+/).map(s => s.trim()).filter(Boolean);
+}
+
+/* Some Title values encode both a level/grade AND a department, formatted
+   as "Level - Department" (e.g. "G7 - Engineering Manager"). Splitting on
+   the first " - " (a hyphen with spaces on both sides, so compound-word
+   titles like "Co-Lead" aren't mistakenly split) and showing the two parts
+   as separate stacked lines keeps the box narrower than one long combined
+   line would need to be — the box width only has to fit whichever of the
+   two parts is wider, not the sum of both. */
+function splitTitleLevelDept(title){
+  const idx = title.indexOf(' - ');
+  if(idx === -1) return { level: null, dept: title };
+  const level = title.slice(0, idx).trim();
+  const dept = title.slice(idx + 3).trim();
+  if(!level || !dept) return { level: null, dept: title };
+  return { level, dept };
+}
+
+/* A name can carry an inline "loan in" tag: "Alice[loan in:Marketing Manager]" —
+   works in BOTH the single-sheet format (type it directly into the Name field) and the
+   two-sheet format (auto-generated from Borrowed/Loan From Position Code, or from a
+   Movements row with Movement Type = Loan — see mergeTwoSheetFormat / resolveLatestMovements).
+   Shown inline as "(Loan In)" next to the name; the source position is on hover. */
+function parseNameTag(raw){
+  const m = raw.match(/^(.*?)\s*\[loan in(?:[:：]\s*(.*?))?\s*\]$/i);
+  if(m) return { name: m[1].trim(), loanFrom: (m[2] || '').trim() || '(source not specified)', isLoan: true };
+  return { name: raw.trim(), loanFrom: null, isLoan: false };
+}
+
+/* Counts everyone currently on loan across whatever's presently in scope —
+   the full org, or just the filtered subset if a sidebar filter is active
+   (matching how the match-count summary already respects filtering).
+   Loan In and Loan Out will usually be equal (each loan has one of each),
+   but can differ if a Loan was recorded without a From Position Code (an
+   In with no matching Out anywhere) — see resolveLatestMovements. */
+function countLoans(){
+  const relevant = _activeKeepSet ? people.filter(p => _activeKeepSet.has(p.id)) : people;
+  let loanIn = 0, loanOut = 0;
+  relevant.forEach(p => {
+    splitNames(p.name).forEach(raw => {
+      if(parseNameTag(raw).isLoan) loanIn++;
+    });
+    loanOut += (p.borrowOutNotes || []).length;
+  });
+  return { loanIn, loanOut };
+}
+
+/* `rows` = one or more person-rows that share the same title AND the same
+   manager (grouped by groupByTitle). Multiple rows — or a single row with
+   act/req > 1 — render as ONE box: the position title once at the top,
+   then each person's name listed underneath. No employee ID is shown. */
+function buildNode(rows){
+  const title = rows[0].title;
+  const groupKey = groupKeyOf(rows);
+
+  let childRows = [];
+  rows.forEach(p => {
+    childRows.push(...childrenOf(p).filter(c => !_activeKeepSet || _activeKeepSet.has(c.id)));
+  });
+  const childGroups = groupByTitle(childRows);
+
+  const total = rollupGroup(rows);
+  const req = rows.reduce((s,p) => s + (Number(p.req)||0), 0);
+  const act = rows.reduce((s,p) => s + (Number(p.act)||0), 0);
+  // Three states: understaffed (fewer people than Required — often a real
+  // gap to fill), exactly matched, or overstaffed (more people than
+  // Required — commonly happens when a loan-in adds to a position that
+  // already had its own permanent headcount, without Required itself being
+  // raised to account for it). Each gets its own badge color so overstaffed
+  // is visibly flagged too, without ever changing Required Headcount itself.
+  const hcStatus = act < req ? 'warn' : (act > req ? 'over' : 'ok');
+
+  const orgPath = [rows[0].group, rows[0].division, rows[0].department, rows[0].section].filter(Boolean).join(' / ');
+  const orgPathAttr = orgPath ? ` title="${escapeHtml(orgPath)}"` : '';
+
+  const entries = [];
+  rows.forEach(p => {
+    const filledCount = Math.max(Number(p.act)||0, 0);
+    const vacantCount = Math.max((Number(p.req)||0) - (Number(p.act)||0), 0);
+    const nameParts = splitNames(p.name);
+    for(let i=0;i<filledCount;i++){
+      const raw = nameParts[i] || (nameParts.length ? '(Name not provided)' : p.name);
+      const { name: label, loanFrom } = parseNameTag(raw);
+      entries.push({ label, jf: p.jf, vacant:false, loanFrom });
+    }
+    for(let i=0;i<vacantCount;i++){
+      entries.push({ label: 'Vacant', jf:'', vacant:true, loanFrom:null });
+    }
+    if(filledCount === 0 && vacantCount === 0){
+      entries.push({ label: 'Vacant', jf:'', vacant:true, loanFrom:null });
+    }
+  });
+  const multi = entries.length > 1;
+  const rosterIsLong = entries.length > ROSTER_COLLAPSE_THRESHOLD || isOLevel(rows);
+  const rosterIsExpanded = rosterExpanded.has(groupKey);
+  const showFullRoster = !rosterIsLong || rosterIsExpanded;
+
+  let rosterHtml;
+  if(!showFullRoster){
+    rosterHtml = `<div class="roster-row roster-summary">` +
+      `<span class="roster-label">${entries.length} ${entries.length === 1 ? 'person' : 'people'}</span>` +
+      `<button class="roster-toggle-btn" onclick="toggleRoster('${groupKey}')" title="Show all ${entries.length}">+</button>` +
+      `</div>`;
+  } else {
+    rosterHtml = entries.map((e, idx) => {
+      const numHtml = multi ? `<span class="roster-num">${idx+1}.</span>` : '';
+      const jfTag = e.jf ? `<span class="roster-jf">${escapeHtml(e.jf)}</span>` : '';
+      // On loan IN from elsewhere: shown inline right after the name, still
+      // fully participating in the normal numbered order like anyone else here.
+      const loanInSuffix = e.loanFrom
+        ? `<span class="loan-suffix" title="${e.loanFrom === '(source not specified)' ? 'On loan (source not specified)' : 'On loan from: ' + escapeHtml(e.loanFrom)}"> (Loan In)</span>`
+        : '';
+      return `<div class="roster-row${e.vacant ? ' vacant' : ''}${multi ? ' multi' : ''}">${numHtml}<span class="roster-label">${escapeHtml(e.label)}${loanInSuffix}</span>${jfTag}</div>`;
+    }).join('');
+    if(rosterIsLong){
+      rosterHtml += `<div class="roster-collapse-control">` +
+        `<button class="roster-toggle-btn" onclick="toggleRoster('${groupKey}')" title="Show fewer">\u2212</button>` +
+        `</div>`;
+    }
+  }
+
+  // On loan OUT: this person's HOME is this box, but they're currently
+  // filling a position elsewhere (auto-derived in the two-sheet/Movements
+  // formats — see mergeTwoSheetFormat / resolveLatestMovements). Their name
+  // stays visible here — grayed out, tagged "(Loan Out)" — appended AFTER
+  // the normal numbered roster so it always sits at the bottom and never
+  // takes part in the 1/2/3… numbering. Not counted toward req/act.
+  const loanOutNames = rows.reduce((acc, p) => acc.concat(p.borrowOutNotes || []), []);
+  const loanOutHtml = loanOutNames.map(name =>
+    `<div class="roster-row loan-out"><span class="roster-label">${escapeHtml(name)} (Loan Out)</span></div>`
+  ).join('');
+
+  const isCollapsed = collapsed.has(groupKey);
+  const toggleBtn = childGroups.length
+    ? `<button class="toggle-btn" onclick="toggleCollapse('${groupKey}')" title="${isCollapsed ? 'Expand' : 'Collapse'}">${isCollapsed ? '+' : '\u2212'}</button>`
+    : '';
+
+  const { level: titleLevel, dept: titleDept } = splitTitleLevelDept(title);
+  const titleHtml = titleLevel
+    ? `<div class="pos-title-level">${escapeHtml(titleLevel)}</div><div class="pos-title-dept">${escapeHtml(titleDept)}</div>`
+    : `<div class="pos-title">${escapeHtml(title)}</div>`;
+
+  return `
+  <div class="col">
+    <div class="position-group">
+      <span class="badge-inside ${hcStatus}">${req}/${act}</span>
+      <span class="badge-outside">Total ${total.req}/${total.act}</span>
+      <div class="pos-box"${orgPathAttr}>
+        ${titleHtml}
+        <div class="roster">${rosterHtml}${loanOutHtml}</div>
+      </div>
+      ${toggleBtn}
+    </div>
+    ${childGroups.length && isCollapsed ? `
+    <span class="collapsed-count">${countDescendantsGroup(rows)} hidden</span>` : ''}
+    ${childGroups.length && !isCollapsed ? `
+    <div class="stem" style="height:12px;"></div>
+    <div class="row" style="padding-top:0;">
+      ${childGroups.length > 1 ? `<div class="connector-bar"></div>` : ''}
+      ${groupIntoDeptSlots(childGroups).map(slot => renderSlot(slot)).join('')}
+    </div>` : ''}
+  </div>`;
+}
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+let _lastFilterSignature = '';
+function computeFilterSignature(){
+  const ids = ['searchInput','filterUnderstaffed','filterVacant','groupFilter','divisionFilter','departmentFilter','sectionFilter'];
+  return ids.map(id => {
+    const el = document.getElementById(id);
+    if(!el) return '';
+    return el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value;
+  }).join('|');
+}
+
+function render(){
+  computeHierarchy();
+  refreshOrgFilters();
+
+  const tree = document.getElementById('tree');
+  const summaryEl = document.getElementById('matchSummary');
+
+  if(people.length === 0){
+    tree.innerHTML = `<div class="empty">No data yet — click "Import Excel" to get started</div>`;
+    summaryEl.innerHTML = '';
+    document.getElementById('loanSummary').textContent = '';
+    _activeKeepSet = null;
+    return;
+  }
+
+  const filterResult = computeKeepSet();
+  _activeKeepSet = filterResult ? filterResult.keepSet : null;
+  summaryEl.innerHTML = filterResult
+    ? `<div class="match-summary">${filterResult.matchCount} matching position(s)<br>(${filterResult.keepSet.size} nodes shown, including ancestor path)</div>`
+    : '';
+
+  /* Auto-expand happens ONCE when the filter itself changes (new search
+     text, a dropdown selection, etc.) so newly-matched results aren't
+     hidden inside a collapsed branch. If this render was triggered by a
+     manual toggle click instead (filter unchanged), collapsed state is
+     left alone — so once matches are visible, collapsing any branch
+     (including ones that hide a match) works exactly like normal. */
+  const currentSig = computeFilterSignature();
+  if(filterResult && currentSig !== _lastFilterSignature){
+    collapsed = new Set();
+  }
+  _lastFilterSignature = currentSig;
+
+  let roots = childrenOf(null);
+  if(_activeKeepSet){
+    roots = roots.filter(r => _activeKeepSet.has(r.id));
+  }
+  if(roots.length === 0){
+    tree.innerHTML = `<div class="empty">${filterResult ? 'No positions match the current filters' : 'No top-level node found — please check your data'}</div>`;
+    document.getElementById('loanSummary').textContent = '';
+    return;
+  }
+  function renderRootSlot(slot){
+    if(slot.length === 1){
+      const tier = slot[0];
+      return tier.length === 1 ? buildNode(tier[0]) : tier.map(g => buildNode(g)).join('');
+    }
+    return `<div class="col dept-stack"><div class="stack-spine"></div>${slot.map(tier => `<div class="stack-item"><div class="stack-tick"></div>${renderTier(tier)}</div>`).join('')}</div>`;
+  }
+  tree.innerHTML = `<div class="row" style="gap:26px; justify-content:center;">${groupIntoDeptSlots(groupByTitle(roots)).map(renderRootSlot).join('')}</div>`;
+  positionConnectorBars();
+  positionStackConnectors();
+
+  const { loanIn, loanOut } = countLoans();
+  document.getElementById('loanSummary').textContent = (loanIn || loanOut) ? `⇄ ${loanIn} Loan In · ${loanOut} Loan Out` : '';
+}
+
+/* The horizontal bar connecting a set of sibling boxes to their shared
+   parent stem must span exactly from the first sibling's center to the
+   last sibling's center — box widths vary (merged multi-person rosters,
+   long titles, etc.), so this can't be a fixed pixel offset. Measured
+   after each render, once the browser has actually laid the boxes out. */
+function positionConnectorBars(){
+  document.querySelectorAll('.connector-bar').forEach(bar => {
+    const row = bar.parentElement;
+    if(!row) return;
+    const cols = [...row.children].filter(c => c.classList.contains('col'));
+    if(cols.length < 2){ bar.style.display = 'none'; return; }
+    const firstBox = cols[0].querySelector('.position-group');
+    const lastBox = cols[cols.length - 1].querySelector('.position-group');
+    if(!firstBox || !lastBox) return;
+    const rowRect = row.getBoundingClientRect();
+    const firstRect = firstBox.getBoundingClientRect();
+    const lastRect = lastBox.getBoundingClientRect();
+    // getBoundingClientRect() returns SCALED screen pixels (since #tree has a
+    // CSS zoom transform applied), but bar.style.left/width are interpreted
+    // in the row's own UNSCALED local coordinate space — divide out the
+    // current zoom level so the bar still lines up at any zoom.
+    const z = zoomLevel || 1;
+    const firstCenter = ((firstRect.left + firstRect.width / 2) - rowRect.left) / z;
+    const lastCenter = ((lastRect.left + lastRect.width / 2) - rowRect.left) / z;
+    bar.style.left = firstCenter + 'px';
+    bar.style.width = Math.max(0, lastCenter - firstCenter) + 'px';
+    bar.style.right = 'auto';
+  });
+}
+
+/* Stacked department-mates: the first box already connects up through the
+   normal stem, but boxes further down the column have a box directly above
+   them blocking a straight line up — so instead each one gets a short
+   horizontal "side" tick off a shared vertical spine running down the left
+   edge of the stack. Box heights vary (different roster lengths), so the
+   spine's extent and each tick's vertical offset are measured after layout,
+   the same way positionConnectorBars measures the horizontal bar. */
+function positionStackConnectors(){
+  document.querySelectorAll('.dept-stack').forEach(stack => {
+    const items = [...stack.children].filter(c => c.classList.contains('stack-item'));
+    const spine = stack.querySelector('.stack-spine');
+    if(!spine || items.length < 2) return;
+    const z = zoomLevel || 1;
+    const stackRect = stack.getBoundingClientRect();
+    const firstBox = items[0].querySelector('.position-group');
+    const lastBox = items[items.length - 1].querySelector('.position-group');
+    if(!firstBox || !lastBox) return;
+    const firstRect = firstBox.getBoundingClientRect();
+    const lastRect = lastBox.getBoundingClientRect();
+    const top = (firstRect.top - stackRect.top) / z;
+    const lastCenter = ((lastRect.top - stackRect.top) + lastRect.height / 2) / z;
+    spine.style.top = top + 'px';
+    spine.style.height = Math.max(0, lastCenter - top) + 'px';
+
+    items.forEach((item, idx) => {
+      const tick = item.querySelector('.stack-tick');
+      const box = item.querySelector('.position-group');
+      if(!tick || !box) return;
+      if(idx === 0){ tick.style.display = 'none'; return; } // first box already has the normal top stem
+      const boxRect = box.getBoundingClientRect();
+      const centerY = ((boxRect.top - stackRect.top) + boxRect.height / 2) / z;
+      tick.style.top = centerY + 'px';
+    });
+  });
+}
+
+function findCol(headers, keys){
+  const lower = headers.map(h => String(h).trim().toLowerCase());
+  for(const k of keys){
+    const idx = lower.indexOf(k);
+    if(idx !== -1) return idx;
+  }
+  for(let i=0;i<lower.length;i++){
+    for(const k of keys){
+      if(lower[i].includes(k)) return i;
+    }
+  }
+  return -1;
+}
+
+const COL = {
+  name:    ['name','姓名','员工姓名'],
+  title:   ['title','职位名称','职位','岗位','职务'],
+  mgrName: ['manager name','manager','上级姓名','上级','汇报对象'],
+  req:     ['required','required headcount','需要人数','编制','定编','需求人数'],
+  act:     ['actual','actual headcount','实际人数','在岗','现有','实际'],
+  jf:      ['jf'],
+  empId:   ['employee id','emp id','employee no','工号','员工编号','员工id'],
+  group:   ['group','所属集团','事业群'],
+  division:['division','事业部'],
+  department: ['department','部门'],
+  section: ['section','科室','小组'],
+  posCode: ['position code','职位编号','岗位编号','职位代码','岗位代码'],
+  borrowFromCode: ['borrow from code','borrow from','from position code','loan from','loan from code','借调来源职位编号','借调来源','借出职位编号'],
+  mgrCode: ['manager position code','manager code','上级职位编号','上级岗位编号','上级编号'],
+  toPosCode: ['to position code','new position code','position code','目标职位编号','新职位编号','职位编号'],
+  effectiveDate: ['effective date','date','生效日期','调动日期','变动日期','日期'],
+  moveType: ['movement type','type','reason','调动类型','变动类型','变动原因'],
+  notes:   ['notes','remark','remarks','备注','说明'],
+  departureDate: ['departure date','last day','last working day','resignation date','termination date','离职日期','离职日','最后工作日'],
+  departureReason: ['departure reason','reason','离职原因','原因'],
+  hireDate: ['hire date','start date','joining date','date of joining','onboard date','入职日期','到岗日期','入职时间'],
+  level: ['level','职级','级别','等级'],
+};
+
+/* ---------------- Two-sheet format: Positions (structure) + Personnel (who's in each) ----------------
+   Positions sheet = one row per POSITION: Position Code, Title, Manager Position Code, Required Headcount,
+   JF, Group/Division/Department/Section. No person names here at all.
+   Personnel sheet = one row per PERSON: Name, Position Code (which position they fill), Employee ID.
+   Actual Headcount (act) is derived automatically by counting personnel rows per position —
+   no manual req/act bookkeeping needed, and every person gets their own row so
+   there's no name-splitting guesswork either. */
+function parsePositionSheet(rows){
+  const headers = rows[0];
+  const codeIdx = findCol(headers, COL.posCode);
+  const titleIdx = findCol(headers, COL.title);
+  if(codeIdx === -1 || titleIdx === -1) return null;
+  const mgrCodeIdx = findCol(headers, COL.mgrCode);
+  const reqIdx = findCol(headers, COL.req);
+  const jfIdx = findCol(headers, COL.jf);
+  const groupIdx = findCol(headers, COL.group);
+  const divisionIdx = findCol(headers, COL.division);
+  const departmentIdx = findCol(headers, COL.department);
+  const sectionIdx = findCol(headers, COL.section);
+  const levelIdx = findCol(headers, COL.level);
+  const out = [];
+  for(let i=1;i<rows.length;i++){
+    const r = rows[i];
+    const code = String(r[codeIdx]||'').trim();
+    const title = String(r[titleIdx]||'').trim();
+    if(!code && !title) continue;
+    out.push({
+      posCode: code,
+      title: title || 'Untitled Position',
+      mgrCode: mgrCodeIdx !== -1 ? (String(r[mgrCodeIdx]||'').trim() || null) : null,
+      req: reqIdx !== -1 ? (parseInt(r[reqIdx],10) || 0) : 0,
+      jf: jfIdx !== -1 ? String(r[jfIdx]||'').trim() : '',
+      group: groupIdx !== -1 ? String(r[groupIdx]||'').trim() : '',
+      division: divisionIdx !== -1 ? String(r[divisionIdx]||'').trim() : '',
+      department: departmentIdx !== -1 ? String(r[departmentIdx]||'').trim() : '',
+      section: sectionIdx !== -1 ? String(r[sectionIdx]||'').trim() : '',
+      level: levelIdx !== -1 ? String(r[levelIdx]||'').trim() : '',
+    });
+  }
+  return out.length ? out : null;
+}
+function parsePersonnelSheet(rows){
+  const headers = rows[0];
+  const nameIdx = findCol(headers, COL.name);
+  const codeIdx = findCol(headers, COL.posCode);
+  if(nameIdx === -1 || codeIdx === -1) return null;
+  const empIdIdx = findCol(headers, COL.empId);
+  const out = [];
+  for(let i=1;i<rows.length;i++){
+    const r = rows[i];
+    const name = String(r[nameIdx]||'').trim();
+    const code = String(r[codeIdx]||'').trim();
+    if(!name || !code) continue;
+    out.push({
+      name, posCode: code,
+      empId: empIdIdx !== -1 ? String(r[empIdIdx]||'').trim() : '',
+      // Loans are expressed exclusively through the Movements sheet now
+      // (Movement Type = "Loan" + From Position Code) — see
+      // resolveLatestMovements/mergePersonnelWithMovements. A plain
+      // Personnel row is never itself a loan.
+      borrowFromCode: null,
+    });
+  }
+  return out.length ? out : null;
+}
+
+/* ---------------- Movements sheet: an append-only transfer log ----------------
+   Instead of editing the Personnel sheet by hand every time someone moves,
+   just ADD a new row here: Name, To Position Code, Effective Date (and
+   optionally Employee ID / Type / Notes). Each employee's CURRENT position
+   is automatically resolved as whichever row has the latest Effective Date
+   — so the sheet only ever grows, it's never edited, and it doubles as a
+   change history. If this sheet is present it's used instead of a plain
+   Personnel sheet (add an initial "Hired" row per person as their starting
+   point, then just keep appending transfers after that). */
+function parseDateValue(v){
+  if(v == null || v === '') return '';
+  if(v instanceof Date && !isNaN(v.getTime())) return v.toISOString().slice(0,10);
+  if(typeof v === 'number'){
+    // Excel date serial (days since 1899-12-30)
+    const ms = Math.round((v - 25569) * 86400 * 1000);
+    const d = new Date(ms);
+    if(!isNaN(d.getTime())) return d.toISOString().slice(0,10);
+  }
+  const s = String(v).trim();
+  const d = new Date(s);
+  if(!isNaN(d.getTime()) && /\d{4}/.test(s)) return d.toISOString().slice(0,10);
+  return s; // fall back to whatever text was given — still sortable if consistently formatted
+}
+
+function parseMovementSheet(rows){
+  const headers = rows[0];
+  const nameIdx = findCol(headers, COL.name);
+  const toCodeIdx = findCol(headers, COL.toPosCode);
+  const dateIdx = findCol(headers, COL.effectiveDate);
+  if(nameIdx === -1 || toCodeIdx === -1 || dateIdx === -1) return null;
+  const empIdIdx = findCol(headers, COL.empId);
+  const typeIdx = findCol(headers, COL.moveType);
+  const notesIdx = findCol(headers, COL.notes);
+  // Only meaningful when Movement Type = "Loan": which position this person
+  // is on loan FROM — "From Position Code", "Loan From", "Borrow From
+  // Code" all work (see COL.borrowFromCode). This is the ONLY place loans
+  // are expressed; the two-sheet Personnel format no longer has a
+  // borrow-from column of its own.
+  const fromCodeIdx = findCol(headers, COL.borrowFromCode);
+  const out = [];
+  for(let i=1;i<rows.length;i++){
+    const r = rows[i];
+    const name = String(r[nameIdx]||'').trim();
+    const toCode = String(r[toCodeIdx]||'').trim();
+    if(!name || !toCode) continue;
+    const type = typeIdx !== -1 ? String(r[typeIdx]||'').trim() : '';
+    const typeLower = type.toLowerCase();
+    out.push({
+      name, toPosCode: toCode,
+      empId: empIdIdx !== -1 ? String(r[empIdIdx]||'').trim() : '',
+      effectiveDate: dateIdx !== -1 ? parseDateValue(r[dateIdx]) : '',
+      type,
+      notes: notesIdx !== -1 ? String(r[notesIdx]||'').trim() : '',
+      fromPosCode: fromCodeIdx !== -1 ? String(r[fromCodeIdx]||'').trim() : '',
+      // Tolerant match: "Loan", "loan out", "Loan-In", "借调" all count —
+      // not just an exact "Loan".
+      isLoan: typeLower.includes('loan') || type.includes('借调'),
+    });
+  }
+  return out.length ? out : null;
+}
+
+/* ---------------- Departures sheet: another append-only log, this time for
+   people LEAVING ---------------- Same idea as Movements — add a row per
+   departure, never edit anything. Internally a departure is just a
+   "movement to nowhere" (toPosCode left blank) sharing the exact same
+   date-based resolution as real movements: if a departure is an employee's
+   MOST RECENT event, they disappear from the chart and their old position
+   goes vacant. If they're later re-hired with a movement dated AFTER the
+   departure, that later movement wins instead — so rehires just work. */
+function parseDepartureSheet(rows){
+  const headers = rows[0];
+  const nameIdx = findCol(headers, COL.name);
+  const dateIdx = findCol(headers, COL.departureDate);
+  const empIdIdx = findCol(headers, COL.empId);
+  // Employee ID is REQUIRED here (unlike Movements, where it's optional and
+  // falls back to Name) — removing someone from the chart is destructive,
+  // and two employees can share a name. A Departures sheet without an
+  // Employee ID column isn't recognized at all, rather than risk matching
+  // (and hiding) the wrong person by name alone.
+  if(nameIdx === -1 || dateIdx === -1 || empIdIdx === -1) return null;
+  const reasonIdx = findCol(headers, COL.departureReason);
+  const notesIdx = findCol(headers, COL.notes);
+  const out = [];
+  for(let i=1;i<rows.length;i++){
+    const r = rows[i];
+    const name = String(r[nameIdx]||'').trim();
+    const empId = String(r[empIdIdx]||'').trim();
+    const date = parseDateValue(r[dateIdx]);
+    if(!name || !empId || !date) continue;
+    out.push({
+      name, toPosCode: '', // blank destination = departed
+      empId,
+      effectiveDate: date,
+      type: reasonIdx !== -1 ? (String(r[reasonIdx]||'').trim() || 'Departure') : 'Departure',
+      notes: notesIdx !== -1 ? String(r[notesIdx]||'').trim() : '',
+    });
+  }
+  return out.length ? out : null;
+}
+
+/* ---------------- Hire sheet: another append-only log, the mirror image of
+   Departures — for people JOINING ---------------- Add one row per new
+   hire: Name, Position Code (their starting position), Hire Date (and
+   optionally Employee ID / Notes). Internally a hire is just an ordinary
+   "arrival" event sharing the exact same date-based resolution as
+   Movements/Departures — it simply has a real destination position instead
+   of a blank one. Keeping it as its own sheet (rather than folding new
+   hires into Movements with a "New Hire" label) mirrors how Departures is
+   kept separate, and lets onboarding be tracked/reviewed on its own. */
+function parseHireSheet(rows){
+  const headers = rows[0];
+  const nameIdx = findCol(headers, COL.name);
+  const codeIdx = findCol(headers, COL.toPosCode);
+  const dateIdx = findCol(headers, COL.hireDate);
+  if(nameIdx === -1 || codeIdx === -1 || dateIdx === -1) return null;
+  const empIdIdx = findCol(headers, COL.empId);
+  const notesIdx = findCol(headers, COL.notes);
+  const out = [];
+  for(let i=1;i<rows.length;i++){
+    const r = rows[i];
+    const name = String(r[nameIdx]||'').trim();
+    const code = String(r[codeIdx]||'').trim();
+    const date = parseDateValue(r[dateIdx]);
+    if(!name || !code || !date) continue;
+    out.push({
+      name, toPosCode: code,
+      empId: empIdIdx !== -1 ? String(r[empIdIdx]||'').trim() : '',
+      effectiveDate: date,
+      type: 'New Hire',
+      notes: notesIdx !== -1 ? String(r[notesIdx]||'').trim() : '',
+      fromPosCode: '', isLoan: false,
+    });
+  }
+  return out.length ? out : null;
+}
+
+/* Resolves each employee (identified by Employee ID, falling back to Name)
+   to their SINGLE most recent event — a movement (real toPosCode) OR a
+   departure (blank toPosCode) — then reshapes that into the same
+   {name, posCode, empId, borrowFromCode, department} shape a Personnel
+   sheet row would produce, so it can flow straight into mergeTwoSheetFormat
+   without any special-casing downstream. A resolved departure keeps
+   posCode === '' as the signal to REMOVE that person entirely. */
+function resolveLatestMovements(movementRows){
+  const latestByEmployee = new Map();
+  movementRows.forEach(m => {
+    const key = m.empId || m.name;
+    const existing = latestByEmployee.get(key);
+    if(!existing || (m.effectiveDate || '') >= (existing.effectiveDate || '')){
+      latestByEmployee.set(key, m);
+    }
+  });
+  return [...latestByEmployee.values()].map(m => ({
+    name: m.name,
+    posCode: m.toPosCode,
+    empId: m.empId,
+    // isLoan alone is enough to show a "(Loan In)" tag at the destination.
+    // borrowFromCode additionally requires a known origin — only then can a
+    // matching grayed "(Loan Out)" entry be placed somewhere specific. A
+    // Loan with no From Position Code still shows as on loan, just without
+    // a named source and without a loan-out entry anywhere (nowhere to put it).
+    isLoan: !!m.isLoan,
+    borrowFromCode: m.fromPosCode || null,
+    department: '',
+  }));
+}
+/* Movements/Departures only OVERRIDE the specific employees they mention
+   (matched by Employee ID, falling back to Name) — everyone else keeps
+   coming from the Personnel sheet exactly as before. This means you don't
+   have to migrate your whole roster at once: keep Personnel as your base,
+   and start appending changes only for people they actually happen to.
+   Employees who appear ONLY in the change log (new hires you haven't added
+   to Personnel) are appended too — UNLESS their only event is a departure,
+   in which case there's nothing to add (they never really "arrive"). */
+function mergePersonnelWithMovements(personnelRows, movementRows){
+  if(!movementRows || movementRows.length === 0) return personnelRows || [];
+  const latestMoves = resolveLatestMovements(movementRows);
+  const keyOf = (r) => r.empId || r.name;
+  const overrideMap = new Map(latestMoves.map(m => [keyOf(m), m]));
+
+  const result = [];
+  const usedKeys = new Set();
+  (personnelRows || []).forEach(pr => {
+    const key = keyOf(pr);
+    if(overrideMap.has(key)){
+      const m = overrideMap.get(key);
+      usedKeys.add(key);
+      if(m.posCode){ result.push(m); } // real move — override with the new position
+      // else: latest event is a departure — drop this person, their old
+      // position simply has one fewer name in it (goes vacant if that was
+      // the only person there).
+    } else {
+      result.push(pr); // no event on file for them — keep their Personnel-sheet entry
+    }
+  });
+  latestMoves.forEach(m => {
+    if(!usedKeys.has(keyOf(m)) && m.posCode) result.push(m); // change-log-only employee, not yet in Personnel
+  });
+  return result;
+}
+
+function tryParseTwoSheetFormat(wb){
+  let positionRows = null, personnelRows = null, movementRows = null, departureRows = null, hireRows = null;
+  let positionSheetName = null, personnelSheetName = null, movementSheetName = null, departureSheetName = null, hireSheetName = null;
+  for(const name of wb.SheetNames){
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], {header:1, defval:''});
+    if(rows.length < 2) continue;
+    const headers = rows[0];
+    const hasCode = findCol(headers, COL.posCode) !== -1;
+    const hasToCode = findCol(headers, COL.toPosCode) !== -1;
+    const hasMgrCode = findCol(headers, COL.mgrCode) !== -1;
+    const hasReq = findCol(headers, COL.req) !== -1;
+    const hasTitle = findCol(headers, COL.title) !== -1;
+    const hasName = findCol(headers, COL.name) !== -1;
+    const hasDate = findCol(headers, COL.effectiveDate) !== -1;
+    const hasDepDate = findCol(headers, COL.departureDate) !== -1;
+    const hasHireDate = findCol(headers, COL.hireDate) !== -1;
+    if(!positionRows && hasCode && hasTitle && (hasMgrCode || hasReq)){
+      const parsed = parsePositionSheet(rows);
+      if(parsed){ positionRows = parsed; positionSheetName = name; continue; }
+    }
+    // Hire sheet: Name + a destination position + a Hire Date. Checked
+    // BEFORE Movements — "Hire Date" also substring-matches Movements'
+    // generic "date" alias, so a Hire sheet would otherwise get consumed
+    // by the Movements check first and never reach here.
+    if(!hireRows && hasName && hasToCode && hasHireDate){
+      const parsed = parseHireSheet(rows);
+      if(parsed){ hireRows = parsed; hireSheetName = name; continue; }
+    }
+    // Movements sheet: Name + a "to" position code + an effective date. The
+    // date column is what distinguishes it from a plain Personnel sheet —
+    // checked first so a Movements sheet never gets misread as a static
+    // roster (each employee should appear on it multiple times over time).
+    if(!movementRows && hasName && hasToCode && hasDate){
+      const parsed = parseMovementSheet(rows);
+      if(parsed){ movementRows = parsed; movementSheetName = name; continue; }
+    }
+    // Departures sheet: Name + a departure date, and (unlike Movements) NO
+    // destination position — that absence is what marks it as a departure
+    // rather than a transfer.
+    if(!departureRows && hasName && hasDepDate && !hasToCode){
+      const parsed = parseDepartureSheet(rows);
+      if(parsed){ departureRows = parsed; departureSheetName = name; continue; }
+    }
+    if(!personnelRows && hasCode && hasName && !hasMgrCode && !hasReq && !hasDate && !hasDepDate && !hasHireDate){
+      const parsed = parsePersonnelSheet(rows);
+      if(parsed){ personnelRows = parsed; personnelSheetName = name; continue; }
+    }
+  }
+  if(!positionRows) return null; // a Positions sheet is required to use this mode
+  // Hire, Movements, and Departures all share one combined timeline per
+  // employee — whichever event (joining, a real transfer, or leaving) has
+  // the latest date wins.
+  const changeLog = (hireRows || []).concat(movementRows || []).concat(departureRows || []);
+  const effectivePersonnel = mergePersonnelWithMovements(personnelRows, changeLog.length ? changeLog : null);
+  return {
+    positionRows, personnelRows: effectivePersonnel,
+    positionSheetName, personnelSheetName, movementSheetName, departureSheetName, hireSheetName,
+    usedMovements: !!movementRows,
+    usedDepartures: !!departureRows,
+    usedHire: !!hireRows,
+  };
+}
+function mergeTwoSheetFormat(positionRows, personnelRows){
+  // Position Code is expected to be unique across the whole Positions
+  // sheet. If the same code is used on more than one row, they're treated
+  // as one combined position (their headcount and personnel are merged
+  // together) — use distinct codes for any positions you need kept
+  // separate, e.g. "POS-LINE-SUP-1" / "POS-LINE-SUP-2" rather than reusing
+  // one code across departments.
+  function labelFor(code){
+    const p = positionRows.find(pos => pos.posCode === code);
+    return p ? p.title : code; // unknown code — fall back to showing the raw code
+  }
+
+  const namesByCode = new Map(), empIdsByCode = new Map(), borrowOutByCode = new Map();
+  personnelRows.forEach(pr => {
+    const key = pr.posCode;
+    if(!namesByCode.has(key)) namesByCode.set(key, []);
+    if(pr.isLoan || pr.borrowFromCode){
+      // On loan IN: tag the name at their current (destination) position.
+      // If we know WHERE they're on loan from, name that source and also
+      // keep a grayed "(Loan Out)" entry there (sorted below everyone else,
+      // see buildNode). Without a known source (Loan typed but "From
+      // Position Code" left blank), still show they're on loan — just with
+      // a generic tag and no matching loan-out entry anywhere.
+      if(pr.borrowFromCode){
+        namesByCode.get(key).push(`${pr.name}[loan in:${labelFor(pr.borrowFromCode)}]`);
+        const fromKey = pr.borrowFromCode;
+        if(!borrowOutByCode.has(fromKey)) borrowOutByCode.set(fromKey, []);
+        borrowOutByCode.get(fromKey).push(pr.name);
+      } else {
+        namesByCode.get(key).push(`${pr.name}[loan in:]`);
+      }
+    } else {
+      namesByCode.get(key).push(pr.name);
+    }
+    if(pr.empId){
+      if(!empIdsByCode.has(key)) empIdsByCode.set(key, []);
+      empIdsByCode.get(key).push(pr.empId);
+    }
+  });
+  return positionRows.map(pos => {
+    const key = pos.posCode;
+    const names = namesByCode.get(key) || [];
+    const act = names.length;
+    const req = pos.req > 0 ? pos.req : Math.max(act, 1);
+    return {
+      id: uid(),
+      empId: (empIdsByCode.get(key) || []).join('、'),
+      name: names.join('、'),
+      title: pos.title,
+      mgrName: null,
+      posCode: pos.posCode,
+      mgrCode: pos.mgrCode,
+      req, act,
+      jf: pos.jf,
+      group: pos.group, division: pos.division, department: pos.department, section: pos.section,
+      level: pos.level,
+      borrowOutNotes: borrowOutByCode.get(key) || [],
+    };
+  });
+}
+
+/* ---------------- Legacy single-sheet format (unchanged) ----------------
+   One row per position, with Name/Manager Name/Required/Actual Headcount all in one sheet. */
+function parseSingleSheet(rows){
+  const headers = rows[0];
+  const nameIdx = findCol(headers, COL.name);
+  if(nameIdx === -1) return null;
+  const titleIdx = findCol(headers, COL.title);
+  const mgrIdx = findCol(headers, COL.mgrName);
+  const reqIdx = findCol(headers, COL.req);
+  const actIdx = findCol(headers, COL.act);
+  const jfIdx = findCol(headers, COL.jf);
+  const empIdIdx = findCol(headers, COL.empId);
+  const groupIdx = findCol(headers, COL.group);
+  const divisionIdx = findCol(headers, COL.division);
+  const departmentIdx = findCol(headers, COL.department);
+  const sectionIdx = findCol(headers, COL.section);
+  const posCodeIdx = findCol(headers, COL.posCode);
+  const mgrCodeIdx = findCol(headers, COL.mgrCode);
+  const levelIdx = findCol(headers, COL.level);
+  const out = [];
+  for(let i=1;i<rows.length;i++){
+    const r = rows[i];
+    const nm = String(r[nameIdx] || '').trim();
+    const ttl = titleIdx !== -1 ? String(r[titleIdx] || '').trim() : '';
+    if(!nm && !ttl) continue;
+    let req = reqIdx !== -1 ? (parseInt(r[reqIdx], 10) || 0) : 1;
+    let act = actIdx !== -1 ? (parseInt(r[actIdx], 10) || 0) : 1;
+    if(!nm){ act = 0; req = req > 0 ? req : 1; }
+    out.push({
+      id: uid(),
+      empId: empIdIdx !== -1 ? String(r[empIdIdx] || '').trim() : '',
+      name: nm,
+      title: ttl || 'Untitled Position',
+      mgrName: mgrIdx !== -1 ? (String(r[mgrIdx] || '').trim() || null) : null,
+      posCode: posCodeIdx !== -1 ? String(r[posCodeIdx] || '').trim() : '',
+      mgrCode: mgrCodeIdx !== -1 ? (String(r[mgrCodeIdx] || '').trim() || null) : null,
+      req, act,
+      jf: jfIdx !== -1 ? String(r[jfIdx] || '').trim() : '',
+      group: groupIdx !== -1 ? String(r[groupIdx] || '').trim() : '',
+      division: divisionIdx !== -1 ? String(r[divisionIdx] || '').trim() : '',
+      department: departmentIdx !== -1 ? String(r[departmentIdx] || '').trim() : '',
+      section: sectionIdx !== -1 ? String(r[sectionIdx] || '').trim() : '',
+      level: levelIdx !== -1 ? String(r[levelIdx] || '').trim() : ''
+    });
+  }
+  return out.length ? out : null;
+}
+
+function handleFile(evt){
+  const file = evt.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e){
+    try{
+      const data = new Uint8Array(e.target.result);
+      const wb = XLSX.read(data, {type:'array'});
+
+      const twoSheet = tryParseTwoSheetFormat(wb);
+      let imported, modeMsg;
+      if(twoSheet){
+        imported = mergeTwoSheetFormat(twoSheet.positionRows, twoSheet.personnelRows);
+        const parts = [`Position sheet: ${twoSheet.positionSheetName}`];
+        if(twoSheet.personnelSheetName) parts.push(`Personnel sheet: ${twoSheet.personnelSheetName}${(twoSheet.usedMovements || twoSheet.usedDepartures || twoSheet.usedHire) ? ' (base)' : ''}`);
+        if(twoSheet.hireSheetName) parts.push(`Hire sheet: ${twoSheet.hireSheetName}`);
+        if(twoSheet.movementSheetName) parts.push(`Movements sheet: ${twoSheet.movementSheetName}`);
+        if(twoSheet.departureSheetName) parts.push(`Departures sheet: ${twoSheet.departureSheetName}`);
+        if(!twoSheet.personnelSheetName && !twoSheet.usedMovements && !twoSheet.usedDepartures && !twoSheet.usedHire) parts.push('No personnel sheet found — all positions treated as vacant');
+        modeMsg = ` [${parts.join(' · ')}]`;
+      } else {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, defval:''});
+        if(rows.length < 2){ alert('No valid data rows found'); return; }
+        imported = parseSingleSheet(rows);
+        modeMsg = ` [Single-sheet format: ${wb.SheetNames[0]}]`;
+        if(!imported){ alert('Could not find a "Name" column — please check the header row'); return; }
+      }
+      if(!imported || imported.length === 0){ alert('No data could be parsed from this file'); return; }
+      people = imported;
+      applyDefaultCollapse();
+      render();
+      document.getElementById('file-name').textContent = file.name + modeMsg;
+    }catch(err){
+      alert('Failed to parse file: ' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+  evt.target.value = '';
+}
+
+function downloadTemplateFullSheet(){
+  /* The complete picture: Positions + Personnel (your original baseline,
+     unchanged) plus every kind of ongoing update — Hire (new joiners),
+     Movements (transfers/promotions), and Departures (people leaving). All
+     three logs are append-only and share one combined timeline per
+     employee: whichever event has the latest date wins, whether that's
+     joining, a transfer, or a departure. */
+  const posData = [
+    ['Position Code','Title','Manager Position Code','Required Headcount','Level','JF','Group','Division','Department','Section'],
+    ['POS-CEO','CEO','',1,'VP','JF8','ABC Group','','',''],
+    ['POS-VP-TECH','VP of Technology','POS-CEO',1,'VP','JF6','ABC Group','Technology Division','',''],
+    ['POS-ENG-MGR','Engineering Manager','POS-VP-TECH',1,'DM','JF4','ABC Group','Technology Division','R&D',''],
+    ['POS-QA-LEAD','QA Lead','POS-VP-TECH',1,'DM','JF4','ABC Group','Technology Division','QA',''],
+    ['POS-MKT-MGR','Marketing Manager','POS-CEO',1,'DM','JF4','ABC Group','Marketing Division','Brand','']
+  ];
+  const personnelData = [
+    ['Name','Position Code','Employee ID'],
+    ['James Wong','POS-CEO','E0001'],
+    ['David Chen','POS-VP-TECH','E0002'],
+    ['Sarah Kim','POS-ENG-MGR','E0004'],
+    ['Michael Lee','POS-MKT-MGR','E0005']
+  ];
+  const movementData = [
+    ['Name','Employee ID','To Position Code','From Position Code','Effective Date','Movement Type','Notes'],
+    ['Sarah Kim','E0004','POS-VP-TECH','','2026-05-01','Promotion','Promoted into David\u2019s old seat'],
+    ['David Chen','E0002','POS-ENG-MGR','','2026-05-01','Lateral Move','Swapped with Sarah'],
+    // Movement Type = "Loan" is how temporary coverage is recorded. David
+    // stays formally Engineering Manager (that's still his Position Code
+    // everywhere else), but this later-dated row means he currently shows
+    // at QA Lead too, tagged "(Loan In)" — and From Position Code tells
+    // the tool WHERE he's on loan from, so Engineering Manager also shows
+    // his name grayed out and tagged "(Loan Out)", with its own headcount
+    // correctly down to 0 while he's away covering QA Lead instead.
+    ['David Chen','E0002','POS-QA-LEAD','POS-ENG-MGR','2026-06-15','Loan','Covering QA Lead during a hiring gap'],
+  ];
+  // Michael Lee later leaves the company — just one new row here, nothing
+  // on the Personnel or Movements sheets needs to change.
+  const departureData = [
+    ['Name','Employee ID','Departure Date','Departure Reason','Notes'],
+    ['Michael Lee','E0005','2026-07-15','Resignation','Accepted an offer elsewhere'],
+  ];
+  // A new hire backfills Michael's old seat a couple weeks later — again,
+  // just one new row, on its own dedicated sheet. Nothing above needs
+  // editing: Michael's departure removes him, Nina's hire adds her, and
+  // Marketing Manager ends up showing just Nina.
+  const hireData = [
+    ['Name','Employee ID','Position Code','Hire Date','Notes'],
+    ['Nina Park','E0009','POS-MKT-MGR','2026-08-01','Backfilled Marketing Manager after Michael left'],
+  ];
+  const wsPos = XLSX.utils.aoa_to_sheet(posData);
+  wsPos['!cols'] = [{wch:16},{wch:18},{wch:20},{wch:16},{wch:8},{wch:8},{wch:12},{wch:16},{wch:16},{wch:14}];
+  const wsPersonnel = XLSX.utils.aoa_to_sheet(personnelData);
+  wsPersonnel['!cols'] = [{wch:14},{wch:16},{wch:12}];
+  const wsMovements = XLSX.utils.aoa_to_sheet(movementData);
+  wsMovements['!cols'] = [{wch:14},{wch:12},{wch:16},{wch:16},{wch:14},{wch:14},{wch:36}];
+  const wsDepartures = XLSX.utils.aoa_to_sheet(departureData);
+  wsDepartures['!cols'] = [{wch:14},{wch:12},{wch:16},{wch:16},{wch:32}];
+  const wsHire = XLSX.utils.aoa_to_sheet(hireData);
+  wsHire['!cols'] = [{wch:14},{wch:12},{wch:16},{wch:14},{wch:36}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, wsPos, 'Positions');
+  XLSX.utils.book_append_sheet(wb, wsPersonnel, 'Personnel');
+  XLSX.utils.book_append_sheet(wb, wsHire, 'Hire');
+  XLSX.utils.book_append_sheet(wb, wsMovements, 'Movements');
+  XLSX.utils.book_append_sheet(wb, wsDepartures, 'Departures');
+  XLSX.writeFile(wb, 'org_chart_template_full.xlsx');
+  // Result: James Wong stays as Personnel says (no events on file). Sarah
+  // Kim shows at VP of Technology (Promotion). David Chen shows at QA Lead
+  // tagged "(Loan In)" — his LATEST event is the Loan, so that's where he
+  // currently sits — while Engineering Manager (his formal position) shows
+  // his name grayed out, tagged "(Loan Out)", with its own headcount down
+  // to 0/1. Michael Lee is removed (Departures), and Nina Park now fills
+  // Marketing Manager (Hire) — no editing of Personnel/Movements/Departures
+  // required for any of it. A later-dated Movements row can always
+  // override a Hire or Departure for the same person — whichever event is
+  // most recent wins.
+}
+
+function downloadPNG(){
+  const tree = document.getElementById('tree');
+  const chartWrap = document.getElementById('chart-wrap');
+  const savedTransform = tree.style.transform;
+  const savedOverflow = chartWrap.style.overflow;
+  const savedTreeWidth = tree.style.width;
+  const savedWrapWidth = chartWrap.style.width;
+
+  // Temporarily reset zoom to 100% (the org chart should be exported at its
+  // true proportions, not whatever zoom level happens to be on screen) and
+  // remove #chart-wrap's scroll clipping (otherwise html2canvas — which
+  // only captures the currently-visible scrolled area — would crop the
+  // image to whatever fraction of the chart is in view). Capturing
+  // #chart-wrap itself (rather than #tree) keeps its own padding, which is
+  // what gives the exported image breathing room on the top/left/right —
+  // capturing #tree directly (as before) skipped that padding entirely.
+  tree.style.transform = 'none';
+  chartWrap.style.overflow = 'visible';
+  // On screen, #tree stretches to fill #chart-wrap's full width (itself
+  // dependent on the sidebar's width and the browser window) and the chart
+  // is centered WITHIN that wide #tree via justify-content:center. When a
+  // filter narrows the visible content, #tree can still measure as the
+  // FULL stretched width rather than the narrower filtered content's own
+  // width, which is what was throwing off centering in the export. Shrink
+  // #tree to fit its own (now possibly narrower, filtered) content for the
+  // export instead — self-contained, nothing left to mis-measure. Also
+  // shrink #chart-wrap ITSELF to match — #chart-wrap has its own visible
+  // border, and leaving it at its full (wide, viewport-filling) size while
+  // only #tree shrinks meant the requested capture width (based on the
+  // narrow tree) didn't match #chart-wrap's real rendered width, which
+  // could stretch/misplace its border into a stray line on one edge.
+  tree.style.width = 'fit-content';
+  chartWrap.style.width = 'fit-content';
+
+  const restore = () => {
+    tree.style.transform = savedTransform;
+    chartWrap.style.overflow = savedOverflow;
+    tree.style.width = savedTreeWidth;
+    chartWrap.style.width = savedWrapWidth;
+    // Lines were positioned for the temporary export-time layout (zoom
+    // reset, no scroll clipping, shrink-wrapped width) — recompute now
+    // that the real on-screen state is back, or they'd stay misaligned
+    // until the next unrelated render().
+    positionConnectorBars();
+    positionStackConnectors();
+  };
+
+  // Let the browser reflow after the style changes above before measuring,
+  // then capture the chart's FULL natural size, not just what fits on screen.
+  requestAnimationFrame(() => {
+    // The connector-bar / stack-spine lines are absolutely-positioned via
+    // JS measurement, computed for whatever layout was on screen at the
+    // last render(). Resetting zoom/overflow/width above shifts that
+    // layout, so those lines must be recalculated for THIS (export-time)
+    // state — otherwise they render at stale coordinates.
+    positionConnectorBars();
+    positionStackConnectors();
+    // scrollWidth/scrollHeight read right after toggling overflow:visible
+    // is unreliable across browsers (some report the pre-change scroll
+    // container size, not the actual overflowed content extent) — that
+    // mismatch is what could size the canvas wrong and throw off
+    // centering, especially right after a filter changes what's visible.
+    // Measure #tree's real rendered box directly instead, and add
+    // chart-wrap's own padding (read from computed style, not assumed)
+    // for the true full size.
+    const treeRect = tree.getBoundingClientRect();
+    const wrapStyle = window.getComputedStyle(chartWrap);
+    const padLeft = parseFloat(wrapStyle.paddingLeft) || 0;
+    const padRight = parseFloat(wrapStyle.paddingRight) || 0;
+    const padTop = parseFloat(wrapStyle.paddingTop) || 0;
+    const padBottom = parseFloat(wrapStyle.paddingBottom) || 0;
+    const fullWidth = Math.ceil(treeRect.width + padLeft + padRight);
+    const fullHeight = Math.ceil(treeRect.height + padTop + padBottom);
+    const captureOpts = {
+      backgroundColor:'#ffffff',
+      scale:2,
+      width: fullWidth,
+      height: fullHeight,
+      windowWidth: fullWidth,
+      windowHeight: fullHeight,
+    };
+    // The connector-bar / stack-spine / stem lines are positioned via
+    // real-browser measurement. html2canvas's default renderer doesn't
+    // take an actual screenshot — it reconstructs the DOM with its own
+    // layout engine, which had previously produced stray/misplaced lines
+    // in testing. That turned out to trace back to #chart-wrap's own
+    // width not matching #tree's shrink-wrapped width during export (its
+    // border was being stretched into what looked like a stray line) —
+    // now fixed above by shrinking #chart-wrap to match. With that root
+    // cause addressed, the lines are captured normally rather than hidden,
+    // so exported charts keep their reporting-line structure visible even
+    // when the hierarchy is complex enough that it'd otherwise be hard to
+    // read without them.
+    html2canvas(chartWrap, captureOpts).then(canvas => {
+      restore();
+      const link = document.createElement('a');
+      link.download = 'org_chart.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    }).catch(err => {
+      restore();
+      alert('Failed to export image: ' + err.message);
+    });
+  });
+}
+
+/* ---------------- Zoom & Pan ----------------
+   #tree itself is never replaced (only its innerHTML), so a CSS transform
+   applied to it persists across every render() call automatically. */
+let zoomLevel = 1;
+function applyZoom(){
+  const tree = document.getElementById('tree');
+  tree.style.transform = `scale(${zoomLevel})`;
+  document.getElementById('zoomLevel').textContent = Math.round(zoomLevel * 100) + '%';
+}
+document.getElementById('zoomInBtn').onclick = () => { zoomLevel = Math.min(2, +(zoomLevel + 0.1).toFixed(2)); applyZoom(); };
+document.getElementById('zoomOutBtn').onclick = () => { zoomLevel = Math.max(0.3, +(zoomLevel - 0.1).toFixed(2)); applyZoom(); };
+document.getElementById('zoomResetBtn').onclick = () => { zoomLevel = 1; applyZoom(); };
+
+const chartWrap = document.getElementById('chart-wrap');
+chartWrap.addEventListener('wheel', (e) => {
+  if(!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  zoomLevel = Math.min(2, Math.max(0.3, +(zoomLevel + (e.deltaY > 0 ? -0.05 : 0.05)).toFixed(2)));
+  applyZoom();
+}, { passive:false });
+
+let isPanning = false, panStartX = 0, panStartY = 0, scrollStartX = 0, scrollStartY = 0;
+chartWrap.addEventListener('mousedown', (e) => {
+  if(e.target.closest('.toggle-btn')) return; // don't hijack clicks on interactive elements
+  isPanning = true;
+  chartWrap.classList.add('grabbing');
+  panStartX = e.clientX; panStartY = e.clientY;
+  scrollStartX = chartWrap.scrollLeft; scrollStartY = chartWrap.scrollTop;
+});
+window.addEventListener('mousemove', (e) => {
+  if(!isPanning) return;
+  chartWrap.scrollLeft = scrollStartX - (e.clientX - panStartX);
+  chartWrap.scrollTop = scrollStartY - (e.clientY - panStartY);
+});
+window.addEventListener('mouseup', () => { isPanning = false; chartWrap.classList.remove('grabbing'); });
+
+applyDefaultCollapse();
+render();
+</script>
+</body>
+</html>
